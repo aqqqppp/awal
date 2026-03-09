@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.method.DigitsKeyListener;
 import android.text.method.HideReturnsTransformationMethod;
 import android.text.method.PasswordTransformationMethod;
 import android.util.AttributeSet;
@@ -46,6 +47,7 @@ public class PasswordInputView extends LinearLayout implements TextView.OnEditor
     private int minHeight;
     private String imeOptions;
     private String hintTxt;
+    private String charsAllowed;
     private Activity activity;
     private LayoutCallbackListener callbackListener;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -70,6 +72,7 @@ public class PasswordInputView extends LinearLayout implements TextView.OnEditor
         setInputType();
         setMinHeight();
         setLines();
+        setCharsAllowed();
     }
 
     public void setLayoutListener(Activity a, LayoutCallbackListener callback)
@@ -114,6 +117,7 @@ public class PasswordInputView extends LinearLayout implements TextView.OnEditor
             imeOptions = a.getString(R.styleable.InputView_imeOptions);
             minHeight = a.getInteger(R.styleable.InputView_minHeightValue, 0);
             hintTxt = a.getString(R.styleable.InputView_hint);
+            charsAllowed = a.getString(R.styleable.InputView_charsAllowed);
         } finally {
             a.recycle();
         }
@@ -188,6 +192,14 @@ public class PasswordInputView extends LinearLayout implements TextView.OnEditor
         }
 
         editText.setMinLines(lines);
+    }
+
+    private void setCharsAllowed()
+    {
+        if (!TextUtils.isEmpty(charsAllowed))
+        {
+            editText.setKeyListener(DigitsKeyListener.getInstance(charsAllowed));
+        }
     }
 
     public CharSequence getText() {

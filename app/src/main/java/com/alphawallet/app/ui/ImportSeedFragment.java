@@ -2,42 +2,41 @@ package com.alphawallet.app.ui;
 
 import android.graphics.Typeface;
 import android.os.Bundle;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-
 import com.alphawallet.app.R;
 import com.alphawallet.app.ui.widget.OnImportSeedListener;
 import com.alphawallet.app.ui.widget.OnSuggestionClickListener;
 import com.alphawallet.app.ui.widget.adapter.SuggestionsAdapter;
-import com.alphawallet.app.viewmodel.PasswordPhraseCounter;
+import com.alphawallet.app.widget.LayoutCallbackListener;
 import com.alphawallet.app.widget.PasswordInputView;
-import com.google.common.collect.Collections2;
+import java.util.stream.Collectors;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import dagger.hilt.android.AndroidEntryPoint;
 
-@AndroidEntryPoint
-public class ImportSeedFragment extends ImportFragment implements OnSuggestionClickListener {
+public class ImportSeedFragment extends Fragment implements View.OnClickListener, TextWatcher, LayoutCallbackListener, OnSuggestionClickListener {
     private static final OnImportSeedListener dummyOnImportSeedListener = (s, c) -> {};
-
-    public static final String validator = "[^a-z^A-Z^ ]";
+    private static final String validator = "[^a-z^A-Z^ ]";
+    private final int maxWordCount = 12;
 
     private PasswordInputView seedPhrase;
     private Button importButton;
@@ -53,7 +52,7 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
 
     @NonNull
     private OnImportSeedListener onImportSeedListener = dummyOnImportSeedListener;
-    private PasswordPhraseCounter passwordPhraseCounter;
+    private int inputWords = 0;
 
     public static ImportSeedFragment create() {
         return new ImportSeedFragment();
@@ -76,11 +75,11 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
 
     private void setupView()
     {
-        seedPhrase = getView().findViewById(R.id.input_seed);
-        importButton = getView().findViewById(R.id.import_action);
-        wordCount = getView().findViewById(R.id.text_word_count);
-        listSuggestions = getView().findViewById(R.id.list_suggestions);
-        nonEnglishHint = getView().findViewById(R.id.text_non_english_hint);
+        seedPhrase = getActivity().findViewById(R.id.input_seed);
+        importButton = getActivity().findViewById(R.id.import_action);
+        wordCount = getActivity().findViewById(R.id.text_word_count);
+        listSuggestions = getActivity().findViewById(R.id.list_suggestions);
+        nonEnglishHint = getActivity().findViewById(R.id.text_non_english_hint);
         importButton.setOnClickListener(this);
         seedPhrase.getEditText().addTextChangedListener(this);
         updateButtonState(false);
@@ -125,9 +124,7 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
     private void processSeed(View view)
     {
         this.seedPhrase.setError(null);
-        String newMnemonic = seedPhrase.getText().toString().toLowerCase(Locale.ENGLISH);
-        seedPhrase.getEditText().setText("");
-        seedPhrase.getEditText().append(newMnemonic);
+        String newMnemonic = seedPhrase.getText().toString();
         if (TextUtils.isEmpty(newMnemonic)) {
             this.seedPhrase.setError(getString(R.string.error_field_required));
         } else {
@@ -157,7 +154,10 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
 
     private void updateButtonState(boolean enabled)
     {
-        importButton.setEnabled(enabled);
+        importButton.setActivated(enabled);
+        importButton.setClickable(enabled);
+        int colorId = enabled ? R.color.nasty_green : R.color.inactive_green;
+        if (getContext() != null) importButton.setBackgroundColor(getContext().getColor(colorId));
     }
 
     @Override
@@ -175,41 +175,48 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
     @Override
     public void afterTextChanged(Editable editable)
     {
-        String value = seedPhrase.getText().toString().toLowerCase(Locale.ENGLISH);
-        passwordPhraseCounter = new PasswordPhraseCounter(wordCount(value));
-
         if (seedPhrase.isErrorState()) seedPhrase.setError(null);
+        String value = seedPhrase.getText().toString();
         final Matcher matcher = pattern.matcher(value);
         if (matcher.find())
         {
-            seedPhrase.setError(getString(R.string.error_seed_phrase_must_words));
+            seedPhrase.setError("Seed phrase can only contain words");
             wordCount.setVisibility(View.GONE);
+        }
+        else if (value.length() > 5)
+        {
+            wordCount.setVisibility(View.VISIBLE);
         }
         else
         {
             wordCount.setVisibility(View.VISIBLE);
         }
 
-        wordCount.setText(passwordPhraseCounter.getText());
+        inputWords = wordCount(value);
+        String wordCountDisplay = inputWords + "/" + maxWordCount;
+        wordCount.setText(wordCountDisplay);
 
-        if (!passwordPhraseCounter.match() && importButton != null && importButton.getVisibility() == View.VISIBLE)
+        if (inputWords != maxWordCount && importButton != null && importButton.getVisibility() == View.VISIBLE)
         {
             importButton.setVisibility(View.GONE);
             setHintState(false);
         }
 
-        if (passwordPhraseCounter.match()) {
-            wordCount.setTextColor(ContextCompat.getColor(requireActivity(), R.color.positive));
+        if (inputWords == maxWordCount)
+        {
+            wordCount.setTextColor(ContextCompat.getColor(Objects.requireNonNull(getActivity()), R.color.nasty_green));
             wordCount.setTypeface(boldTypeface);
             updateButtonState(true);
-        } else if (passwordPhraseCounter.notEnough())
+        }
+        else if (inputWords == (maxWordCount -1))
         {
-            wordCount.setTextColor(ContextCompat.getColor(requireActivity(), R.color.text_secondary));
+            wordCount.setTextColor(ContextCompat.getColor(Objects.requireNonNull(getActivity()), R.color.colorPrimaryDark));
             wordCount.setTypeface(normalTypeface);
             updateButtonState(false);
-        } else if (passwordPhraseCounter.exceed())
+        }
+        else if (inputWords > maxWordCount)
         {
-            wordCount.setTextColor(ContextCompat.getColor(requireActivity(), R.color.error));
+            wordCount.setTextColor(ContextCompat.getColor(Objects.requireNonNull(getActivity()), R.color.dark_seed_danger));
             updateButtonState(false);
         }
 
@@ -226,7 +233,7 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
                     listSuggestions.setVisibility(View.GONE);
                     showImport();
                 }
-                else if (!(suggestionsAdapter.getSingleSuggestion().equals(lastWord) && passwordPhraseCounter.match()) && listSuggestions.getVisibility() == View.GONE)
+                else if (!(suggestionsAdapter.getSingleSuggestion().equals(lastWord) && inputWords == maxWordCount) && listSuggestions.getVisibility() == View.GONE)
                 {
                     listSuggestions.setVisibility(View.VISIBLE);
                     importButton.setVisibility(View.GONE);
@@ -260,14 +267,14 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
     }
 
     private void filterList(String lastWord) {
-        List<String> filteredList = new ArrayList<String>(Collections2.filter(suggestions, input -> input.startsWith(lastWord)));
+        List<String> filteredList = suggestions.stream().filter(input -> input.startsWith(lastWord)).collect(Collectors.toList());
         suggestionsAdapter.setData(filteredList, lastWord);
     }
 
     @Override
     public void onLayoutShrunk()
     {
-        if (listSuggestions.getVisibility() == View.GONE && passwordPhraseCounter != null && !passwordPhraseCounter.match())
+        if (listSuggestions.getVisibility() == View.GONE && inputWords != maxWordCount)
         {
             if (importButton != null) importButton.setVisibility(View.GONE);
             setHintState(false);
@@ -284,7 +291,7 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
 
     private void showImport()
     {
-        if (passwordPhraseCounter.match())
+        if (inputWords == maxWordCount)
         {
             if (importButton != null) importButton.setVisibility(View.VISIBLE);
             setHintState(true);
@@ -300,10 +307,6 @@ public class ImportSeedFragment extends ImportFragment implements OnSuggestionCl
     @Override
     public void onSuggestionClick(String value)
     {
-        StringBuilder seed = new StringBuilder(seedPhrase.getEditText().getText().toString());
-        seed.append(value);
-        seed.append(" ");
-        seedPhrase.getEditText().setText("");
-        seedPhrase.getEditText().append(seed.toString().toLowerCase(Locale.ENGLISH));
+        seedPhrase.getEditText().append(value + " ");
     }
 }

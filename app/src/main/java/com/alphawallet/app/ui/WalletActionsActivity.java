@@ -1,8 +1,5 @@
 package com.alphawallet.app.ui;
 
-import static com.alphawallet.app.C.BACKUP_WALLET_SUCCESS;
-import static com.alphawallet.app.C.Key.WALLET;
-
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -10,48 +7,45 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.text.TextUtils;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import com.alphawallet.app.C;
 import com.alphawallet.app.R;
 import com.alphawallet.app.entity.BackupOperationType;
 import com.alphawallet.app.entity.ErrorEnvelope;
-import com.alphawallet.app.entity.StandardFunctionInterface;
 import com.alphawallet.app.entity.Wallet;
 import com.alphawallet.app.entity.WalletType;
 import com.alphawallet.app.ui.widget.entity.AddressReadyCallback;
+import com.alphawallet.app.util.Blockies;
 import com.alphawallet.app.util.Utils;
 import com.alphawallet.app.viewmodel.WalletActionsViewModel;
+import com.alphawallet.app.viewmodel.WalletActionsViewModelFactory;
 import com.alphawallet.app.widget.AWalletAlertDialog;
-import com.alphawallet.app.widget.FunctionButtonBar;
 import com.alphawallet.app.widget.InputAddress;
-import com.alphawallet.app.widget.InputView;
 import com.alphawallet.app.widget.SettingsItemView;
-import com.alphawallet.app.widget.UserAvatar;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import javax.inject.Inject;
 
-import dagger.hilt.android.AndroidEntryPoint;
+import dagger.android.AndroidInjection;
 
-@AndroidEntryPoint
-public class WalletActionsActivity extends BaseActivity implements Runnable, View.OnClickListener, AddressReadyCallback, StandardFunctionInterface
+import static com.alphawallet.app.C.BACKUP_WALLET_SUCCESS;
+import static com.alphawallet.app.C.Key.WALLET;
+import static com.alphawallet.app.C.SHARE_REQUEST_CODE;
+
+public class WalletActionsActivity extends BaseActivity implements Runnable, View.OnClickListener, AddressReadyCallback
 {
+    @Inject
+    WalletActionsViewModelFactory walletActionsViewModelFactory;
     WalletActionsViewModel viewModel;
 
-    private UserAvatar walletIcon;
+    private ImageView walletIcon;
     private TextView walletBalance;
     private TextView walletBalanceCurrency;
     private TextView walletNameText;
@@ -61,42 +55,33 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
     private SettingsItemView deleteWalletSetting;
     private SettingsItemView backUpSetting;
     private InputAddress inputAddress;
-    private InputView inputName;
     private LinearLayout successOverlay;
     private AWalletAlertDialog aDialog;
     private final Handler handler = new Handler();
 
     private Wallet wallet;
+    private int walletCount;
     private boolean isNewWallet;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        AndroidInjection.inject(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_wallet_actions);
         toolbar();
         setTitle(getString(R.string.manage_wallet));
 
-        FunctionButtonBar functionBar = findViewById(R.id.layoutButtons);
-        functionBar.setupFunctions(this, new ArrayList<>(Collections.singletonList(R.string.action_save_name)));
-        functionBar.revealButtons();
-
         if (getIntent() != null) {
             wallet = (Wallet) getIntent().getExtras().get("wallet");
+            walletCount = getIntent().getIntExtra("walletCount", 0);
+            walletCount++;
             isNewWallet = getIntent().getBooleanExtra("isNewWallet", false);
             initViews();
         } else {
-            preFinish();
+            finish();
         }
 
         initViewModel();
-    }
-
-    private void preFinish()
-    {
-        Intent intent = new Intent();
-        setResult(RESULT_OK, intent);
-        intent.putExtra(C.EXTRA_ADDRESS, wallet);
-        finish();
     }
 
     @Override
@@ -106,53 +91,20 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
     }
 
     private void initViewModel() {
-        viewModel = new ViewModelProvider(this)
+        viewModel = new ViewModelProvider(this, walletActionsViewModelFactory)
                 .get(WalletActionsViewModel.class);
 
         viewModel.saved().observe(this, this::onSaved);
         viewModel.deleteWalletError().observe(this, this::onDeleteError);
         viewModel.exportWalletError().observe(this, this::onExportError);
         viewModel.deleted().observe(this, this::onDeleteWallet);
+        viewModel.exportedStore().observe(this, this::onBackupWallet);
         viewModel.isTaskRunning().observe(this, this::onTaskStatusChanged);
-        viewModel.walletCount().observe(this, this::setWalletName);
-        viewModel.ensName().observe(this, this::fetchedENSName);
 
-        if (isNewWallet)
-        {
-            viewModel.fetchWalletCount();
+        if (isNewWallet) {
+            wallet.setName(getString(R.string.wallet_name_template, walletCount));
+            viewModel.storeWallet(wallet);
         }
-
-        if (wallet != null && TextUtils.isEmpty(wallet.ENSname))
-        {
-            //scan for ENS name
-            viewModel.scanForENS(wallet, this);
-        }
-    }
-
-    private void fetchedENSName(String ensName)
-    {
-        if (!TextUtils.isEmpty(ensName))
-        {
-            inputAddress.setENSName(ensName);
-        }
-    }
-
-    private void setWalletName(int walletCount)
-    {
-        wallet.name = getString(R.string.wallet_name_template, walletCount + 1);
-        inputName.setText(wallet.name);
-        viewModel.updateWallet(wallet);
-    }
-
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu)
-    {
-        if (!(wallet.type == WalletType.HARDWARE || wallet.type == WalletType.WATCH))
-        {
-            getMenuInflater().inflate(R.menu.menu_wallet_manage, menu);
-        }
-
-        return super.onCreateOptionsMenu(menu);
     }
 
     private void onTaskStatusChanged(Boolean isTaskRunning) {
@@ -165,42 +117,18 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         setENSText();
     }
 
-    @Override
-    public void handleBackPressed()
-    {
-        if (isNewWallet)
-        {
-            preFinish(); //drop back to home screen, no need to recreate everything
-        }
+    private void onBackupWallet(String keystore) {
+        Intent sharingIntent = new Intent(Intent.ACTION_SEND);
+        sharingIntent.setType("text/plain");
+        sharingIntent.putExtra(Intent.EXTRA_SUBJECT, "Keystore");
+        sharingIntent.putExtra(Intent.EXTRA_TEXT, keystore);
+        startActivityForResult(
+                Intent.createChooser(sharingIntent, "Share via"),
+                SHARE_REQUEST_CODE);
     }
 
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item)
-    {
-        if (item.getItemId() == android.R.id.home)
-        {
-            if (isNewWallet)
-            {
-                preFinish(); //drop back to home screen, no need to recreate everything
-            }
-            finish();
-            return true;
-        }
-        else if (item.getItemId() == R.id.action_key_status)
-        {
-            //show the key status
-            Intent intent = new Intent(this, WalletDiagnosticActivity.class);
-            intent.putExtra("wallet", wallet);
-            intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    private void onDeleteWallet(Boolean isDeleted)
-    {
-        if (isDeleted)
-        {
+    private void onDeleteWallet(Boolean isDeleted) {
+        if (isDeleted) {
             showWalletsActivity();
         }
     }
@@ -229,8 +157,7 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         aDialog.show();
     }
 
-    private void initViews()
-    {
+    private void initViews() {
         walletIcon = findViewById(R.id.wallet_icon);
         walletBalance = findViewById(R.id.wallet_balance);
         walletBalanceCurrency = findViewById(R.id.wallet_currency);
@@ -241,10 +168,9 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         backUpSetting = findViewById(R.id.setting_backup);
         walletSelectedIcon = findViewById(R.id.selected_wallet_indicator);
         inputAddress = findViewById(R.id.input_ens);
-        inputName = findViewById(R.id.input_name);
         walletSelectedIcon.setOnClickListener(this);
 
-        walletIcon.bind(wallet);
+        walletIcon.setImageBitmap(Blockies.createIcon(wallet.address.toLowerCase()));
 
         walletBalance.setText(wallet.balance);
         walletBalanceCurrency.setText(wallet.balanceSymbol);
@@ -257,52 +183,30 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
 
         backUpSetting.setListener(this::onBackUpSettingClicked);
 
-        if (wallet.type == WalletType.KEYSTORE)
-        {
+        if (wallet.type == WalletType.KEYSTORE) {
             backUpSetting.setTitle(getString(R.string.export_keystore_json));
             TextView backupDetail = findViewById(R.id.backup_text);
             backupDetail.setText(R.string.export_keystore_detail);
-        }
-        else if (wallet.type == WalletType.WATCH || wallet.type == WalletType.HARDWARE)
-        {
+        } else if (wallet.type == WalletType.WATCH) {
             findViewById(R.id.layout_backup_method).setVisibility(View.GONE);
         }
 
-        setupWalletNames();
-    }
+        walletSelectedIcon.setImageResource(R.drawable.ic_copy);
 
-    private void setupWalletNames()
-    {
-        if (!TextUtils.isEmpty(wallet.ENSname))
-        {
-            inputAddress.setAddress(wallet.ENSname);
-        }
-
-        if (!Utils.isDefaultName(wallet.name, this))
-        {
-            inputName.setText(wallet.name);
-        }
+        inputAddress.setAddress(wallet.getDisplayName());
+        inputAddress.setAddressCallback(this);
     }
 
     private void setENSText()
     {
-        if (!TextUtils.isEmpty(wallet.ENSname))
-        {
-            walletNameText.setText(wallet.ENSname);
+        if (wallet.getDisplayName() != null && !wallet.getDisplayName().isEmpty()) {
+            walletNameText.setText(wallet.getDisplayName());
             walletNameText.setVisibility(View.VISIBLE);
             walletAddressSeparator.setVisibility(View.VISIBLE);
-        }
-        else
-        {
+        } else {
             walletNameText.setVisibility(View.GONE);
             walletAddressSeparator.setVisibility(View.GONE);
         }
-    }
-
-    @Override
-    public void handleClick(String action, int actionId)
-    {
-        saveWalletName();
     }
 
     private void onDeleteWalletSettingClicked() {
@@ -313,21 +217,15 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         doBackUp();
     }
 
-    private void saveWalletName()
-    {
-        wallet.name = inputName.getText().toString();
+    private void saveWalletName() {
+        wallet.setName(inputAddress.getInputText().toString());
         viewModel.updateWallet(wallet);
-        finish();
     }
 
-    private void doBackUp()
-    {
-        if (wallet.type == WalletType.HDKEY)
-        {
+    private void doBackUp() {
+        if (wallet.type == WalletType.HDKEY) {
             testSeedPhrase(wallet);
-        }
-        else
-        {
+        } else {
             exportJSON(wallet);
         }
     }
@@ -337,12 +235,11 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         intent.putExtra(WALLET, wallet);
         intent.putExtra("TYPE", BackupOperationType.SHOW_SEED_PHRASE);
         intent.setFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-        handleBackupWallet.launch(intent);
+        startActivityForResult(intent, C.REQUEST_BACKUP_WALLET);
     }
 
-    private void showWalletsActivity()
-    {
-        preFinish();
+    private void showWalletsActivity() {
+        finish();
     }
 
     private void confirmDelete(Wallet wallet) {
@@ -359,32 +256,52 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         aDialog.show();
     }
 
-    ActivityResultLauncher<Intent> handleBackupWallet = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK)
-                {
-                    if (successOverlay != null)
-                    {
-                        successOverlay.setVisibility(View.VISIBLE);
-                    }
-                    handler.postDelayed(this, 1000);
-                    backupSuccessful();
-                    preFinish();
-                }
-    });
-
     private void exportJSON(Wallet wallet) {
         Intent intent = new Intent(this, BackupKeyActivity.class);
         intent.putExtra(WALLET, wallet);
         intent.putExtra("TYPE", BackupOperationType.BACKUP_KEYSTORE_KEY);
         intent.setFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-        handleBackupWallet.launch(intent);
+        startActivityForResult(intent, C.REQUEST_BACKUP_WALLET);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == SHARE_REQUEST_CODE) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this, R.string.toast_message_wallet_exported, Toast.LENGTH_SHORT).show();
+                showToolbar();
+                hideDialog();
+                backupSuccessful();
+            } else {
+                aDialog = new AWalletAlertDialog(this);
+                aDialog.setIcon(AWalletAlertDialog.NONE);
+                aDialog.setTitle(R.string.do_manage_make_backup);
+                aDialog.setButtonText(R.string.yes_continue);
+                aDialog.setButtonListener(v -> {
+                    backupSuccessful();
+                    hideDialog();
+                    showToolbar();
+                });
+                aDialog.setSecondaryButtonText(R.string.no_repeat);
+                aDialog.setSecondaryButtonListener(v -> {
+                    onBackupWallet(viewModel.exportedStore().getValue());
+                    hideDialog();
+                });
+                aDialog.show();
+            }
+        } else if (requestCode == C.REQUEST_BACKUP_WALLET && resultCode == RESULT_OK) {
+            successOverlay.setVisibility(View.VISIBLE);
+            handler.postDelayed(this, 1000);
+            backupSuccessful();
+        }
     }
 
     private void backupSuccessful() {
         Intent intent = new Intent(BACKUP_WALLET_SUCCESS);
         intent.putExtra("Key", wallet.address);
-        LocalBroadcastManager.getInstance(this).sendBroadcast(intent);
+        sendBroadcast(intent);
     }
 
     private void hideDialog() {
@@ -395,15 +312,11 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
     }
 
     @Override
-    public void run()
-    {
-        if (successOverlay.getAlpha() > 0)
-        {
+    public void run() {
+        if (successOverlay.getAlpha() > 0) {
             successOverlay.animate().alpha(0.0f).setDuration(500);
             handler.postDelayed(this, 750);
-        }
-        else
-        {
+        } else {
             successOverlay.setVisibility(View.GONE);
             successOverlay.setAlpha(1.0f);
         }
@@ -411,9 +324,10 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
 
     @Override
     public void onClick(View v) {
-        if (v.getId() == R.id.selected_wallet_indicator)
-        {
-            copyToClipboard();
+        switch (v.getId()) {
+            case R.id.selected_wallet_indicator:
+                copyToClipboard();
+                break;
         }
     }
 
@@ -431,15 +345,15 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
         if (!TextUtils.isEmpty(address)
                 && wallet.address.equalsIgnoreCase(address)
                 && !TextUtils.isEmpty(ensName)
-                && (TextUtils.isEmpty(wallet.ENSname) || !ensName.equalsIgnoreCase(wallet.ENSname))) //Wallet ENS currently empty or new ENS name is different
+                && (TextUtils.isEmpty(wallet.getDisplayName()) || !ensName.equalsIgnoreCase(wallet.getDisplayName()))) //Wallet ENS currently empty or new ENS name is different
         {
-            wallet.ENSname = ensName;
+            wallet.setEnsName(ensName);
             //update database
-            viewModel.updateWallet(wallet);
+            viewModel.storeWallet(wallet);
             successOverlay.setVisibility(View.VISIBLE);
             handler.postDelayed(this, 1000);
         }
-        else if (TextUtils.isEmpty(wallet.ENSname) || !ensName.equalsIgnoreCase(wallet.ENSname))
+        else if (TextUtils.isEmpty(wallet.getDisplayName()) || !ensName.equalsIgnoreCase(wallet.getDisplayName()))
         {
             Toast.makeText(this, R.string.ens_not_match_wallet, Toast.LENGTH_SHORT).show();
         }
@@ -449,5 +363,11 @@ public class WalletActionsActivity extends BaseActivity implements Runnable, Vie
     public void addressReady(String address, String ensName)
     {
 
+    }
+
+    @Override
+    public void onBackPressed() {
+        saveWalletName();
+        super.onBackPressed();
     }
 }

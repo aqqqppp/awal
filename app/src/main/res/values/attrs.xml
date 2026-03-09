@@ -24,31 +24,12 @@
         <attr name="settingType" format="string" />
     </declare-styleable>
     <declare-styleable name="NotificationView">
-        <attr name="backgroundColour" format="integer" />
+        <attr name="backgroundColour" format="integer"/>
         <attr name="textColor" format="integer" />
     </declare-styleable>
     <declare-styleable name="ChainName" />
     <declare-styleable name="InputAddressView" />
     <declare-styleable name="InputAddress" />
-    <declare-styleable name="InputFiatView" />
-    <declare-styleable name="ERC721ImageView">
-        <attr name="webview_height" format="integer" />
-    </declare-styleable>
-    <declare-styleable name="StandardHeader">
-        <attr name="headerText" format="string" />
-        <attr name="controlText" format="integer" />
-        <attr name="controlImageRes" format="integer" />
-        <attr name="showSwitch" format="boolean" />
-        <attr name="showChain" format="boolean" />
-        <attr name="showTextControl" format="boolean" />
-        <attr name="showImageControl" format="boolean" />
-    </declare-styleable>
-    <declare-styleable name="TokenInfoCategoryView">
-        <attr name="title" format="string" />
-    </declare-styleable>
-    <declare-styleable name="TokenInfoView">
-        <attr name="tokenInfoLabel" format="integer" />
-    </declare-styleable>
     <declare-styleable name="InputView">
         <attr name="label" format="integer" />
         <attr name="imeOptions" format="string" />
@@ -60,13 +41,10 @@
         <attr name="ens" format="boolean" />
         <attr name="nocam" format="boolean" />
         <attr name="show_header" format="boolean" />
-        <attr name="can_change_currency" format="boolean" />
         <attr name="show_allFunds" format="boolean" />
         <attr name="show_paste" format="boolean" />
         <attr name="font_size" format="integer" />
-        <attr name="showChainName" format="boolean" />
-        <attr name="currencyMode" format="boolean" />
-        <attr name="invert" format="boolean" />
+        <attr name="charsAllowed" format="string" />
     </declare-styleable>
     <declare-styleable name="CopyTextView">
         <attr name="text" format="string" />
@@ -74,9 +52,8 @@
         <attr name="bold" format="boolean" />
         <attr name="removePadding" format="boolean" />
         <attr name="marginRight" format="dimension" />
-        <attr name="textColour" format="color" />
-        <attr name="android:gravity" />
-        <attr name="lines" />
+        <attr name="textColour" format="color"/>
+        <attr name="grav" format="integer"/>
     </declare-styleable>
     <declare-styleable name="BarcodeScannerView">
         <attr name="shouldScaleToFill" format="boolean" />
@@ -93,42 +70,7 @@
         <attr name="finderOffset" format="dimension" />
     </declare-styleable>
     <declare-styleable name="TokenIcon">
-        <attr name="square" format="boolean" />
-    </declare-styleable>
-    <declare-styleable name="DialogInfoItem">
-        <attr name="title" />
-        <attr name="text" />
-        <attr name="showActionText" format="boolean" />
-    </declare-styleable>
-    <declare-styleable name="TokenSelector">
-        <attr name="tsShowMaxButton" format="boolean" />
-        <attr name="tsShowLabel" format="boolean" />
-        <attr name="tsEditable" format="boolean" />
-        <attr name="tsLabelRes" format="integer" />
-    </declare-styleable>
-    <declare-styleable name="SimpleSheetWidget">
-        <attr name="swLabelRes" format="integer" />
-        <attr name="swValueRes" format="integer" />
-        <attr name="swCaptionRes" format="integer" />
-    </declare-styleable>
-    <declare-styleable name="SignDataWidget">
-        <attr name="noTitle" format="boolean" />
-    </declare-styleable>
-    <declare-styleable name="BottomSheetToolbarView">
-        <attr name="title"/>
-        <attr name="text"/>
-    </declare-styleable>
-    <attr name="seedWordStyle" format="reference" />
-    <attr name="whatsNewEntryStyle" format="reference" />
-    <attr name="colorSurfaceSecondary" format="reference" />
-    <attr name="colorSurfaceTertiary" format="reference" />
-    <attr name="colorSurfaceQuaternary" format="reference" />
-    <attr name="colorSurfaceQuinary" format="reference" />
-    <attr name="colorSurfaceDark" format="reference" />
-    <attr name="colorSurfaceSearch" format="reference" />
-    <attr name="colorIconBackgroundCompensate" format="reference" />
-    <declare-styleable name="NodeStatusInfo">
-        <attr name="android:icon"/>
-        <attr name="android:text"/>
+        <attr name="showStatus" format="boolean" />
+        <attr name="largeIcon" format="boolean" />
     </declare-styleable>
 </resources>

@@ -1,14 +1,14 @@
 package com.alphawallet.app.interact;
 
-import com.alphawallet.app.entity.Wallet;
-import com.alphawallet.app.entity.WalletType;
 import com.alphawallet.app.repository.WalletRepositoryType;
-import com.alphawallet.app.service.KeyService;
-import com.alphawallet.app.util.ens.AWEnsResolver;
+import com.alphawallet.app.util.AWEnsResolver;
 
 import io.reactivex.Single;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.schedulers.Schedulers;
+import com.alphawallet.app.entity.Wallet;
+import com.alphawallet.app.entity.WalletType;
+import com.alphawallet.app.service.KeyService;
 
 public class ImportWalletInteract {
 
@@ -21,14 +21,12 @@ public class ImportWalletInteract {
     public Single<Wallet> importKeystore(String keystore, String password, String newPassword) {
         return walletRepository
                         .importKeystoreToWallet(keystore, password, newPassword)
-                .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread());
     }
 
     public Single<Wallet> importPrivateKey(String privateKey, String newPassword) {
         return walletRepository
                         .importPrivateKeyToWallet(privateKey, newPassword)
-                .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread());
     }
 
@@ -38,7 +36,10 @@ public class ImportWalletInteract {
         wallet.type = WalletType.HDKEY;
         wallet.authLevel = authLevel;
         wallet.lastBackupTime = System.currentTimeMillis();
-        return walletRepository.storeWallet(wallet);
+        return ensResolver.resolveEnsName(wallet.address)
+                .subscribeOn(Schedulers.io())
+                .map(name -> { wallet.setEnsName(name); return wallet; })
+                .flatMap(walletRepository::storeWallet);
     }
 
     public Single<Wallet> storeWatchWallet(String address, AWEnsResolver ensResolver)
@@ -46,20 +47,10 @@ public class ImportWalletInteract {
         Wallet wallet = new Wallet(address);
         wallet.type = WalletType.WATCH;
         wallet.lastBackupTime = System.currentTimeMillis();
-        return walletRepository.storeWallet(wallet);
-                /* return ensResolver.resolveEnsName(wallet.address)
-                .observeOn(Schedulers.io())
+        return ensResolver.resolveEnsName(wallet.address)
                 .subscribeOn(Schedulers.io())
-                .map(name -> { wallet.ENSname = name; return wallet; })
-                .flatMap(walletRepository::storeWallet);*/
-    }
-
-    public Single<Wallet> storeHardwareWallet(String address)
-    {
-        Wallet wallet = new Wallet(address);
-        wallet.type = WalletType.HARDWARE;
-        wallet.lastBackupTime = -1;
-        return walletRepository.storeWallet(wallet);
+                .map(name -> { wallet.setEnsName(name); return wallet; })
+                .flatMap(walletRepository::storeWallet);
     }
 
     public Single<Wallet> storeKeystoreWallet(Wallet wallet, KeyService.AuthenticationLevel level, AWEnsResolver ensResolver)
@@ -67,13 +58,10 @@ public class ImportWalletInteract {
         wallet.authLevel = level;
         wallet.type = WalletType.KEYSTORE;
         wallet.lastBackupTime = System.currentTimeMillis();
-        return walletRepository.storeWallet(wallet);
-
-        /*return ensResolver.resolveEnsName(wallet.address)
-                .observeOn(Schedulers.io())
+        return ensResolver.resolveEnsName(wallet.address)
                 .subscribeOn(Schedulers.io())
-                .map(name -> { wallet.ENSname = name; return wallet; })
-                .flatMap(walletRepository::storeWallet);*/
+                .map(name -> { wallet.setEnsName(name); return wallet; })
+                .flatMap(walletRepository::storeWallet);
     }
 
     public boolean keyStoreExists(String address)
